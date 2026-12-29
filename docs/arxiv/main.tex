@@ -1,0 +1,510 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{textcomp}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+
+\begin{document}
+
+\title{Lightweight Mutual Authentication Using HMAC and Nonces}
+
+\author{
+\IEEEauthorblockN{Yousef A. Alghamdi}
+\IEEEauthorblockA{\textit{MSc in Artificial Intelligence} \\
+\textit{Department of Computer Science} \\
+\textit{College of Computers and Information Technology} \\
+\textit{Taif University, Saudi Arabia} \\
+youssefbinaziz@gmail.com}
+\and
+\IEEEauthorblockN{Mahdi Masoud}
+\IEEEauthorblockA{\textit{Prof. of Artificial Intelligence} \\
+\textit{Computer Science Department} \\
+\textit{College of Computers and Information Technology} \\
+\textit{Taif University, Saudi Arabia} \\
+mmasud@tu.edu.sa}
+}
+
+\maketitle
+
+\begin{abstract}
+The Internet of Things (IoT) connects billions of devices that are too constrained in energy, memory and bandwidth to run certificate-based handshakes, yet must still authenticate one another before exchanging data. This paper presents LMA-HN, a three-message mutual authentication and key establishment protocol that relies only on HMAC-SHA256, HKDF and 128-bit random nonces over a pre-shared key. Both parties contribute a fresh nonce, every tag is domain-separated by direction and bound to both identities, and verification is constant-time. We implement the protocol and five baselines with production cryptographic libraries and evaluate them with a reproducible simulation framework. In 5,000-trial Dolev--Yao attack experiments, the full protocol rejected every replay, reflection, impersonation and message-modification attempt, while ablated variants that omit the server nonce, the device nonce or the direction labels were broken in 100\% of trials. On the evaluation host, a complete handshake cost 8.7 \textmu{}s of device-side computation, 24$\times$ less than an X25519/Ed25519 authenticated key exchange and 43$\times$ less than RSA-2048 signatures, and required 123 bytes in three IEEE 802.15.4 frames, 61\% fewer bytes than the Ed25519 baseline. In a lossy three-hop network simulation at 20\% frame loss, 92\% of LMA-HN handshakes completed versus 59\% for the Ed25519 baseline. We also release a Tamarin model, discuss the protocol's limits, in particular the lack of forward secrecy in its basic mode, and describe an optional ephemeral-key extension that restores it.
+\end{abstract}
+
+\begin{IEEEkeywords}
+HMAC, nonces, mutual authentication, lightweight cryptography, Internet of Things, key establishment, replay attack, IEEE 802.15.4.
+\end{IEEEkeywords}
+
+\section{Introduction}
+
+IoT deployments in homes, factories, hospitals and cities rely on small devices that sense, actuate and report over low-power wireless links. Many of these devices are deployed in the open, run on batteries for years, and are built around microcontrollers with tens of kilobytes of RAM \cite{rfc7228}. Weak or absent device authentication has had real consequences: the Mirai botnet grew to roughly 600,000 compromised embedded devices and launched some of the largest denial-of-service attacks ever recorded \cite{mirai}.
+
+
+Public-key protocols such as DTLS 1.3 \cite{dtls13} provide strong authentication, but their computation, code size and message sizes are a burden for the most constrained nodes \cite{wander}, \cite{rfc7228}. For this reason a large body of work proposes ``lightweight'' schemes built from hash functions, XOR and, increasingly, physical unclonable functions (PUFs) \cite{turk}, \cite{wazid}, \cite{esfahani}, \cite{aman}, \cite{gope}; a survey of this design space is given in \cite{elhajj}. Many such schemes, however, combine ad hoc constructions whose security depends on subtle details, and published cryptanalyses of earlier schemes show how easily freshness or binding can be lost.
+
+
+This paper takes a deliberately conservative approach. We ask how far one can get with a single, well-analysed primitive---HMAC \cite{rfc2104}, \cite{bck96}---used in a classic challenge--response pattern with fresh nonces from both sides \cite{ns78}, \cite{iso9798}, and we measure the result rather than only arguing it. The contributions are:
+
+
+\begin{itemize}
+
+\item[1)] \textbf{LMA-HN}, a three-message mutual authentication protocol with session-key derivation that uses only HMAC-SHA256, HKDF \cite{rfc5869} and 128-bit nonces, with explicit direction labels, identity binding and constant-time verification (Section IV).
+
+\item[2)] A security analysis in the Dolev--Yao model \cite{dy83}, a concrete forgery bound, and a Tamarin \cite{tamarin} model released for mechanised verification (Section V).
+
+\item[3)] An open, reproducible evaluation: 5,000-trial attack experiments including an ablation that shows each design element is necessary, micro-benchmarks against five baselines built on real cryptographic libraries, and a Monte-Carlo IEEE 802.15.4 network simulation (Section VI).
+
+\end{itemize}
+
+
+The rest of the paper is organised as follows. Section II reviews background and related work, Section III defines the system and threat model, Section IV specifies LMA-HN, Section V analyses its security, Section VI reports the experiments, Section VII discusses limitations, and Section VIII concludes.
+
+
+\section{Background and Related Work}
+
+\subsection{HMAC and HKDF}
+
+HMAC computes \emph{H}((\emph{K} $\oplus$ opad) $\|$ \emph{H}((\emph{K} $\oplus$ ipad) $\|$ \emph{m})) for an iterated hash \emph{H} \cite{rfc2104}. Bellare, Canetti and Krawczyk proved that HMAC is a pseudorandom function (PRF) under assumptions on the compression function \cite{bck96}, and it is standardised in FIPS 198-1 \cite{fips198}. HKDF builds a two-step extract-and-expand key derivation function on HMAC and is the KDF used by TLS 1.3, DTLS 1.3 and EDHOC \cite{rfc5869}, \cite{dtls13}, \cite{edhoc}. These properties make HMAC a natural single building block for constrained devices: one hash core supports authentication, key derivation and integrity.
+
+
+\subsection{Nonce-Based Challenge--Response}
+
+Using fresh random challenges to guarantee timeliness goes back to Needham and Schroeder \cite{ns78}; Lowe's attack on their public-key protocol \cite{lowe95} showed that omitting a party's identity from a protected message enables man-in-the-middle attacks, a lesson LMA-HN applies by binding both identities into every tag. ISO/IEC 9798-4 standardises entity authentication with a cryptographic check function such as a MAC \cite{iso9798}. Timestamps can replace one round trip but require synchronised clocks and a replay cache; we quantify this trade-off in Section VI.
+
+
+\subsection{Lightweight IoT Authentication}
+
+Turkanović \emph{et al.} proposed a hash/XOR user authentication and key agreement scheme for heterogeneous wireless sensor networks \cite{turk}, and Wazid \emph{et al.} designed a three-factor user-authenticated key management protocol for generic IoT networks \cite{wazid}. Esfahani \emph{et al.} proposed a mechanism for industrial machine-to-machine communication based only on hash and XOR operations \cite{esfahani}. To resist device capture, Aman \emph{et al.} \cite{aman} and Gope and Sikdar \cite{gope} use PUFs, the latter as one factor of a two-factor scheme. These works mainly target user-to-device or PUF-equipped scenarios. LMA-HN targets the common device-to-gateway case with a provisioned key and no special hardware, and favours a minimal, auditable design over additional features.
+
+
+\subsection{Standards for Constrained Networks}
+
+The IETF stack for constrained nodes includes CoAP \cite{coap}, OSCORE for object security \cite{oscore} and EDHOC, a compact authenticated Diffie--Hellman exchange that provides forward secrecy and identity protection \cite{edhoc}. TLS and DTLS support pre-shared-key cipher suites \cite{rfc4279}, \cite{dtls13}. LMA-HN is not a replacement for these standards; it isolates the authentication core so that its cost and its security can be measured, and it can supply the keying material for a record layer such as OSCORE.
+
+
+\section{System and Threat Model}
+
+\subsection{System Model}
+
+We consider a population of devices \emph{D}\textsubscript{i} and a server or gateway \emph{S}. During manufacture or onboarding, each device is provisioned with a unique identifier ID\textsubscript{D} and a uniformly random 256-bit key \emph{K} shared only with \emph{S}. \emph{S} keeps a table ID\textsubscript{D} $\rightarrow$ \emph{K}. Devices can generate random numbers and compute SHA-256; no public-key operations, PUFs or synchronised clocks are required. Table I summarises the notation.
+
+
+\begin{table}[!t]
+\caption{Notation}
+\label{tab:1}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}l p{0.70\columnwidth}@{}}
+\toprule
+\textbf{Symbol} & \textbf{Meaning} \\
+\midrule
+\emph{D}, \emph{S} & Device and server (gateway) \\
+ID\textsubscript{D}, ID\textsubscript{S} & 64-bit identifiers \\
+\emph{K} & 256-bit pre-shared long-term key \\
+\emph{K}\textsubscript{a} & Authentication key derived from \emph{K} \\
+\emph{N}\textsubscript{D}, \emph{N}\textsubscript{S} & 128-bit random nonces \\
+\emph{T}\textsubscript{S}, \emph{T}\textsubscript{D} & HMAC tags of \emph{S} and \emph{D} (\emph{t} bits) \\
+\emph{SK} & 256-bit session key \\
+$\|$ & Concatenation of fixed-length fields \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Adversary Model}
+
+The adversary follows the Dolev--Yao model \cite{dy83}: it controls the network and can eavesdrop, drop, replay, reorder, modify and inject messages, and can start any number of concurrent sessions with honest parties. It does not know \emph{K} for uncompromised devices. In the computational view we model HMAC as a PRF and HKDF as a secure KDF \cite{bck96}, \cite{rfc5869}. We also consider timing side channels in tag verification \cite{kocher}. Physical extraction of \emph{K} from a captured device is outside the scope of the basic protocol and is discussed in Section VII.
+
+
+\subsection{Security Goals}
+
+\begin{itemize}
+
+\item[G1] \textbf{Device authentication:} \emph{S} accepts \emph{D} only if \emph{D} took part in that same session.
+
+\item[G2] \textbf{Server authentication:} \emph{D} accepts \emph{S} only if \emph{S} took part in that same session.
+
+\item[G3] \textbf{Freshness:} replayed or reflected messages are rejected.
+
+\item[G4] \textbf{Integrity:} any modification of a protocol field causes rejection.
+
+\item[G5] \textbf{Session-key secrecy and uniqueness:} each run yields a fresh \emph{SK} unknown to the adversary.
+
+\item[G6] \textbf{Efficiency:} a small, constant number of symmetric operations and messages that fit in single link-layer frames.
+
+\end{itemize}
+
+
+\section{The Proposed LMA-HN Protocol}
+
+\subsection{Key Separation}
+
+Both parties derive an authentication key once from the long-term key, so that the key used for tags never directly keys the session-key derivation:
+
+
+\begin{equation}
+K_a = \mathrm{HKDF\text{-}Expand}(K, \text{``LMA-HN auth''}, 32)
+\label{eq:1}
+\end{equation}
+
+\subsection{Message Flow}
+
+Fig. 1 shows the protocol. The device starts a session by sending its identifier and a fresh nonce (M1). The server looks up \emph{K}, draws its own nonce and returns it with a tag (M2):
+
+
+\begin{equation}
+T_S = \mathrm{HMAC}\bigl(K_a, \text{``S2D''} \,\|\, \mathit{ID}_S \,\|\, \mathit{ID}_D \,\|\, N_D \,\|\, N_S\bigr)
+\label{eq:2}
+\end{equation}
+
+The device recomputes \emph{T}\textsubscript{S} and compares in constant time. A match proves that the responder knows \emph{K} and produced the tag after seeing \emph{N}\textsubscript{D}, so \emph{D} authenticates \emph{S}. The device then returns (M3):
+
+
+\begin{equation}
+T_D = \mathrm{HMAC}\bigl(K_a, \text{``D2S''} \,\|\, \mathit{ID}_D \,\|\, \mathit{ID}_S \,\|\, N_S \,\|\, N_D\bigr)
+\label{eq:3}
+\end{equation}
+
+The server verifies \emph{T}\textsubscript{D} against its pending state, deletes that state (each challenge is single-use) and accepts. Both sides derive the session key:
+
+
+\begin{equation}
+SK = \mathrm{HKDF}\bigl(K,\ \text{salt} = N_D \| N_S,\ \text{info} = \text{``sk''} \| \mathit{ID}_D \| \mathit{ID}_S\bigr)
+\label{eq:4}
+\end{equation}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig1_protocol.png}
+\caption{LMA-HN message flow. All fields have fixed lengths, so concatenation is unambiguous. \emph{K}\textsubscript{a} is derived from \emph{K} by (1).}
+\label{fig:1}
+\end{figure}
+
+\subsection{Design Rationale}
+
+Each element addresses a concrete attack, and Section VI-B removes them one at a time to confirm this experimentally.
+
+
+\begin{itemize}
+
+\item \emph{Server nonce} \emph{N}\textsubscript{S} makes \emph{T}\textsubscript{D} fresh for the server; without it, a recorded (M1, M3) pair can be replayed.
+
+\item \emph{Device nonce} \emph{N}\textsubscript{D} makes \emph{T}\textsubscript{S} fresh for the device; without it, a recorded M2 can be replayed to the device.
+
+\item \emph{Direction labels} ``S2D''/``D2S'' separate the two tag domains. Without them, a symmetric design that MACs the same input in both directions lets an attacker reflect \emph{T}\textsubscript{S} back as \emph{T}\textsubscript{D}.
+
+\item \emph{Identity binding} places both identifiers inside the MAC input, following the lesson of Lowe's attack \cite{lowe95}, so a tag cannot be redirected to another session partner.
+
+\item \emph{Constant-time comparison} removes the byte-by-byte timing signal that an early-exit comparison would leak \cite{kocher}.
+
+\end{itemize}
+
+
+\subsection{Parameters and Encoding}
+
+Nonces are 128 bits, so the probability that any nonce repeats among 2\textsuperscript{32} sessions is below 2\textsuperscript{-63}. Tags are full 256-bit HMAC-SHA256 outputs (\emph{t} = 256); they may be truncated to 128 bits where bandwidth is tight, as in many IETF profiles. With a one-byte type field, M1, M2 and M3 are 25, 57 and 41 bytes, 123 bytes in total, and each fits in a single IEEE 802.15.4 frame \cite{ieee802154}.
+
+
+\subsection{Denial-of-Service and Forward-Secrecy Extensions}
+
+The server stores at most one pending entry (\emph{N}\textsubscript{D}, \emph{N}\textsubscript{S}, \emph{t}\textsubscript{0}) per device, overwritten by a newer M1 and discarded after a timeout, which bounds the state an attacker can create to the number of registered identifiers. Where that is not enough, \emph{N}\textsubscript{S} can be made a stateless cookie, \emph{N}\textsubscript{S} = HMAC(\emph{K}\textsubscript{c}, ID\textsubscript{D} $\|$ \emph{N}\textsubscript{D} $\|$ epoch), so the server keeps no state until M3 arrives. The basic protocol does not provide forward secrecy: an attacker who later learns \emph{K} and recorded a session can recompute \emph{SK}. The optional \textbf{LMA-HN+FS} mode adds an X25519 ephemeral public key to M1 and M2, covers them with the same tags, and mixes the Diffie--Hellman secret into (4). Its cost is measured in Section VI.
+
+
+\section{Security Analysis}
+
+\subsection{Informal Analysis}
+
+\emph{Replay (G3).} A replayed M1 makes \emph{S} issue a fresh \emph{N}\textsubscript{S}; the old \emph{T}\textsubscript{D} was computed over a different \emph{N}\textsubscript{S} and fails. A replayed M2 fails at \emph{D} because it was computed over an old \emph{N}\textsubscript{D}. A replayed M3 finds no pending state, because that state is deleted on first use.
+
+
+\emph{Reflection (G3).} \emph{T}\textsubscript{S} and \emph{T}\textsubscript{D} use different labels and field orders, so an adversary cannot submit one in place of the other.
+
+
+\emph{Impersonation (G1, G2).} Producing a valid tag on a fresh nonce requires \emph{K}\textsubscript{a}. Under the PRF assumption on HMAC this succeeds with probability at most 2\textsuperscript{-t} per attempt, plus the PRF advantage.
+
+
+\emph{Man-in-the-middle and modification (G4).} Every field of M1 and M2 is an input to a tag that the other party checks, and M3 consists of the tag itself, so any change causes rejection. Because the identities are bound, relaying a session between different parties also fails.
+
+
+\emph{Session key (G5).} \emph{SK} is an HKDF output keyed by \emph{K} and salted with two fresh nonces, so it is fresh in every run and independent of the tags, which use the separate key \emph{K}\textsubscript{a}.
+
+
+\subsection{Concrete Bound}
+
+Following the entity-authentication framework of Bellare and Rogaway \cite{br93}, replace HMAC with a random function. An adversary that makes \emph{q} online forgery attempts and observes \emph{s} honest sessions wins only if it guesses a tag, or if a nonce repeats so that an old tag becomes valid again. This gives
+
+
+\begin{equation}
+\mathrm{Adv} \leq \mathrm{Adv}^{\mathrm{prf}}_{\mathrm{HMAC}} + \frac{q}{2^{t}} + \frac{s^{2}}{2^{128}}
+\label{eq:5}
+\end{equation}
+
+For \emph{t} = 256 and \emph{s} = 2\textsuperscript{32} sessions, the last two terms are negligible. The key-exchange part follows the session-key secrecy notion of Canetti and Krawczyk \cite{ck01}, without forward secrecy in the basic mode. A full reduction is left to future work.
+
+
+\subsection{BAN-Logic View}
+
+In BAN logic \cite{ban90}, \emph{D} sees \{\emph{N}\textsubscript{D}, \emph{N}\textsubscript{S}\}\textsubscript{K} with \emph{K} a shared good key, believes \emph{N}\textsubscript{D} is fresh, and therefore concludes that \emph{S} recently said \emph{N}\textsubscript{S}; the symmetric argument applies to \emph{S} with \emph{N}\textsubscript{S}. Both parties end believing that the other holds \emph{K} and is currently active, which is mutual authentication.
+
+
+\subsection{Mechanised Model}
+
+A Tamarin \cite{tamarin} model (formal/lma\_hn.spthy in the released artifacts) encodes the protocol with HMAC as a keyed free function, long-term key reveal, and lemmas for executability, injective agreement in both directions, and session-key secrecy. \textbf{The model is provided for independent verification; this paper does not report Tamarin results}, because the prover could not be executed in our build environment.
+
+
+\section{Experimental Evaluation}
+
+\subsection{Setup and Reproducibility}
+
+LMA-HN and all baselines are implemented in Python 3.13.18 using the cryptography 50.0.1 library (OpenSSL 4.0.2 25 Aug 2026) and Python's hmac module. Experiments ran on an Intel(R) Xeon(R) Processor @ 2.10GHz (x86\_64, Linux). The baselines are: (i) LMA-HN with HMAC-SHA512; (ii) LMA-HN+FS; (iii) a SIGMA-style authenticated ECDHE using X25519 and Ed25519 \cite{ed25519} with HMAC key confirmation; (iv) the same with P-256 ECDH and ECDSA; and (v) an ISO/IEC 9798-3-style mutual challenge--response with RSA-2048-PSS signatures (authentication only). Public keys are assumed pre-installed, so certificate sizes and validation are excluded, which favours the public-key baselines. A single script (run\_all.py) regenerates every number and figure. Unit tests (pytest) check correctness and the attack outcomes.
+
+
+\subsection{Security Experiments and Ablation}
+
+We implemented a programmable Dolev--Yao adversary and ran 5,000 independent trials of each attack against the full protocol and against three ablated variants (Fig. 5). Against the full protocol, none of the replays to \emph{S} or \emph{D}, reflections, random-tag impersonations of either party, or single-bit modifications of a random field in M1--M3 succeeded. The 5,000 modification trials were spread across all six fields, and every one was detected. All 5,000 session keys derived under one long-term key were distinct. Each ablation, by contrast, was broken by exactly the attack its missing element prevents, in 100\% of trials. This confirms that the server nonce, the device nonce and the direction labels are each necessary.
+
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig5_ablation.png}
+\caption{Attack success rates (5,000 trials per cell). Removing any single design element enables the corresponding attack every time; the full protocol resists all of them.}
+\label{fig:2}
+\end{figure}
+
+To check the forgery model in (5), we truncated the tag and counted successful random-tag impersonations (Table II). The observed counts match the expected \emph{q}/2\textsuperscript{t}, and no forgery occurred with 128-bit tags. Table II also shows the risk of a common alternative: a one-pass message authenticated with HMAC over a timestamp, accepted within a $\pm$2 s window. Replaying a captured message after a random delay of 0--4 s succeeded in 50.4\% of trials, matching the half of the delay range that falls inside the window. Adding a replay cache removed the attack (0\%), but at the cost of synchronised clocks and per-message server state, neither of which LMA-HN needs.
+
+
+\begin{table}[!t]
+\caption{Forgery and Replay Validation}
+\label{tab:2}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Experiment} & \textbf{Trials} & \textbf{Successes} & \textbf{Expected} \\
+\midrule
+Random tag, \emph{t} = 8 & 200,000 & 769 & 781.3 \\
+Random tag, \emph{t} = 16 & 400,000 & 3 & 6.1 \\
+Random tag, \emph{t} = 128 & 200,000 & 0 & $\approx$ 0 \\
+Timestamp HMAC, no cache & 5,000 & 2,522 & --- \\
+Timestamp HMAC + cache & 5,000 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\par\smallskip\parbox{\columnwidth}{\scriptsize Expected forgeries = trials/2\textsuperscript{t}. Timestamp window $\pm$2 s, replay delay uniform in [0, 4] s.}
+\end{table}
+
+\subsection{Computation Cost}
+
+Table III gives the median cost of the primitives (50,000 runs each). A complete LMA-HN handshake on the device uses two HMACs, one constant-time comparison, one 16-byte random draw and one HKDF call. Fig. 2 and Table IV report the per-role cost of complete handshakes (5,000 runs, after warm-up). The device side of LMA-HN took a median of 8.74 \textmu{}s, compared with 209.3 \textmu{}s for X25519/Ed25519 (23.9$\times$), 221.3 \textmu{}s for P-256 (25.3$\times$) and 379.9 \textmu{}s for RSA-2048 (43.5$\times$). The forward-secure mode costs 83.1 \textmu{}s, still 2.5$\times$ less than the signature-based exchange, because it adds a Diffie--Hellman operation but no signatures. These absolute numbers come from a server-class CPU and an interpreted language. On a microcontroller every scheme is slower, but the gap should widen rather than shrink, because public-key arithmetic is far more expensive than hashing on small cores \cite{wander}.
+
+
+\begin{table}[!t]
+\caption{Primitive Costs on the Evaluation Host}
+\label{tab:3}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Primitive} & \textbf{Median (\textmu{}s)} & \textbf{p95 (\textmu{}s)} \\
+\midrule
+HMAC-SHA256 (64 B) & 1.02 & 1.16 \\
+HMAC-SHA512 (64 B) & 3.08 & 3.46 \\
+compare\_digest (32 B) & 0.28 & 0.31 \\
+HKDF-SHA256 (32 B out) & 4.03 & 4.75 \\
+os.urandom(16) & 0.47 & 0.51 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig2_compute.png}
+\caption{Computation per complete handshake for device (solid) and server (hatched), median with 5th--95th percentile whiskers, log scale.}
+\label{fig:3}
+\end{figure}
+
+\begin{table}[!t]
+\caption{Handshake Cost Summary}
+\label{tab:4}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Scheme} & \textbf{Device (\textmu{}s)} & \textbf{Server (\textmu{}s)} & \textbf{Bytes} & \textbf{Frames} & \textbf{FS} \\
+\midrule
+LMA-HN SHA-256 & 8.7 & 9.4 & 123 & 3 & No \\
+LMA-HN SHA-512 & 12.6 & 13.3 & 123 & 3 & No \\
+LMA-HN+FS & 83.1 & 80.6 & 187 & 3 & Yes \\
+X25519 + Ed25519 & 209.3 & 209.2 & 315 & 5 & Yes \\
+P256 + ECDSA-P256 & 221.3 & 218.8 & 331 & 5 & Yes \\
+RSA-2048 & 379.9 & 378.7 & 571 & 7 & No \\
+\bottomrule
+\end{tabular}
+\par\smallskip\parbox{\columnwidth}{\scriptsize FS = forward secrecy. Frames = IEEE 802.15.4 frames for M1+M2+M3 with 94 B of usable payload per frame. RSA provides authentication only (no key exchange).}
+\end{table}
+
+\subsection{Communication Cost}
+
+Fig. 3 breaks down the message sizes. LMA-HN needs 123 bytes in 3 frames, against 315 bytes in 5 frames for the Ed25519 exchange and 571 bytes in 7 frames for RSA-2048. Every LMA-HN message fits in one frame, so the protocol needs no 6LoWPAN fragmentation. This matters because a fragmented message is lost if any one fragment is lost. Under the radio model below, the loss-free on-air time is 7.68 ms for LMA-HN and 16.32 ms for the Ed25519 exchange. Since radio energy scales roughly with on-air time, LMA-HN uses less transmit energy as well as less computation.
+
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig3_bytes.png}
+\caption{Bytes per handshake by message and number of IEEE 802.15.4 frames required.}
+\label{fig:4}
+\end{figure}
+
+\subsection{Network Simulation}
+
+We simulated 20,000 handshakes per configuration over an IEEE 802.15.4 link at 250 kbit/s \cite{ieee802154}. The model uses 127-byte frames with 39 bytes of PHY, MAC and 6LoWPAN overhead, unslotted CSMA/CA backoff, independent per-frame loss rates from 0\% to 30\% on each of 1 or 3 hops, and a retransmission timer of 1 s doubled on each retry for up to four retries, similar to CoAP timers \cite{coap}. To approximate a constrained device, the measured device-side computation was multiplied by 100; this factor is an assumption, not a measurement. All schemes were driven by the same random stream (common random numbers). Fig. 4 shows the results. With no loss over one hop, an LMA-HN handshake took 12.5 ms on average, compared with 44.0 ms for Ed25519 and 74.6 ms for RSA. At 10\% loss these became 389, 769 and 1,238 ms, as retransmission timers dominate. Over three hops at 20\% loss, 91.9\% of LMA-HN handshakes completed within the retry budget, against 59.2\% for Ed25519 and 25.4\% for RSA. Because none of its messages is fragmented, LMA-HN degrades much more gracefully as the link worsens.
+
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig4_latency.png}
+\caption{Simulated IEEE 802.15.4 handshakes with device computation scaled $\times$100: (a) mean latency of completed handshakes over one hop; (b) share of handshakes that complete within the retry budget over three hops.}
+\label{fig:5}
+\end{figure}
+
+\subsection{Server Scalability}
+
+Table V reports server throughput as the number of registered devices grows from 100 to 100,000. Each device needs only 72 bytes of persistent state (identifier, \emph{K} and \emph{K}\textsubscript{a}). A single Python core sustained 73,212 handshakes per second with 100,000 devices. The moderate decline is due to CPU cache effects in the key table, not to the protocol, whose lookup is O(1).
+
+
+\begin{table}[!t]
+\caption{Server Throughput (one CPU core)}
+\label{tab:5}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Registered devices} & \textbf{\textmu{}s / handshake} & \textbf{Handshakes / s} \\
+\midrule
+100 & 8.4 & 119,616 \\
+1,000 & 8.9 & 112,291 \\
+10,000 & 10.4 & 96,091 \\
+100,000 & 13.7 & 73,212 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion and Limitations}
+
+\emph{Forward secrecy.} The basic protocol does not provide forward secrecy (Section IV-E). Deployments where recorded traffic must stay confidential after a device is compromised should use LMA-HN+FS or a standard such as EDHOC \cite{edhoc}.
+
+
+\emph{Key provisioning and capture.} Security depends on \emph{K} staying secret. Keys must be unique per device, so that one captured device does not expose the others, and should be kept in secure storage where available. PUF-based schemes \cite{aman}, \cite{gope} address device capture at the cost of additional hardware.
+
+
+\emph{Privacy.} ID\textsubscript{D} is sent in clear, so a passive observer can link sessions. Identity protection, for example with rotating pseudonyms, is left to future work.
+
+
+\emph{Measurement scope.} Timing was measured on a server CPU in Python, not on microcontroller firmware, and the network results come from a simulation with stated assumptions. The ratios between schemes and the message sizes are robust conclusions; the absolute latencies are not. Porting the protocol to an MCU, measuring its energy, and running the released Tamarin model are the natural next steps.
+
+
+\section{Conclusion}
+
+LMA-HN shows that mutual authentication with session-key establishment for constrained IoT devices can be built from a single, well-understood primitive. Fresh nonces from both parties, direction labels, identity binding and constant-time comparison are each necessary: removing any one of them made the corresponding attack succeed in every trial of our experiments, while the full protocol resisted all attacks. The protocol needs 123 bytes in three unfragmented frames and about 24$\times$ less device computation than an Ed25519-based exchange on our host, and it stays reliable on lossy multi-hop links. All code, data and the formal model are released so that these results can be reproduced and extended.
+
+
+\section*{AI Disclosure Statement}
+Parts of the code, the experiments, the figures and the drafting of this manuscript were produced with the assistance of an AI assistant (Claude, Anthropic) under the first author's direction. The authors are responsible for the content, the numbers and the conclusions.
+
+\begin{thebibliography}{29}
+\bibitem{rfc7228}
+C. Bormann, M. Ersue, and A. Keranen, ``Terminology for constrained-node networks,'' IETF RFC 7228, May 2014.
+
+\bibitem{mirai}
+M. Antonakakis \emph{et al.}, ``Understanding the Mirai botnet,'' in \emph{Proc. 26th USENIX Security Symp.}, Vancouver, BC, Canada, 2017, pp. 1093--1110.
+
+\bibitem{dtls13}
+E. Rescorla, H. Tschofenig, and N. Modadugu, ``The Datagram Transport Layer Security (DTLS) protocol version 1.3,'' IETF RFC 9147, Apr. 2022.
+
+\bibitem{wander}
+A. Wander, N. Gura, H. Eberle, V. Gupta, and S. C. Shantz, ``Energy analysis of public-key cryptography for wireless sensor networks,'' in \emph{Proc. 3rd IEEE Int. Conf. Pervasive Comput. Commun. (PerCom)}, 2005, pp. 324--328.
+
+\bibitem{turk}
+M. Turkanović, B. Brumen, and M. Hölbl, ``A novel user authentication and key agreement scheme for heterogeneous ad hoc wireless sensor networks, based on the Internet of Things notion,'' \emph{Ad Hoc Netw.}, vol. 20, pp. 96--112, 2014.
+
+\bibitem{wazid}
+M. Wazid, A. K. Das, V. Odelu, N. Kumar, M. Conti, and M. Jo, ``Design of secure user authenticated key management protocol for generic IoT networks,'' \emph{IEEE Internet Things J.}, vol. 5, no. 1, pp. 269--282, Feb. 2018.
+
+\bibitem{esfahani}
+A. Esfahani \emph{et al.}, ``A lightweight authentication mechanism for M2M communications in industrial IoT environment,'' \emph{IEEE Internet Things J.}, vol. 6, no. 1, pp. 288--296, Feb. 2019.
+
+\bibitem{aman}
+M. N. Aman, K. C. Chua, and B. Sikdar, ``Mutual authentication in IoT systems using physical unclonable functions,'' \emph{IEEE Internet Things J.}, vol. 4, no. 5, pp. 1327--1340, Oct. 2017.
+
+\bibitem{gope}
+P. Gope and B. Sikdar, ``Lightweight and privacy-preserving two-factor authentication scheme for IoT devices,'' \emph{IEEE Internet Things J.}, vol. 6, no. 1, pp. 580--589, Feb. 2019.
+
+\bibitem{elhajj}
+M. El-hajj, A. Fadlallah, M. Chamoun, and A. Serhrouchni, ``A survey of Internet of Things (IoT) authentication schemes,'' \emph{Sensors}, vol. 19, no. 5, Art. no. 1141, 2019.
+
+\bibitem{rfc2104}
+H. Krawczyk, M. Bellare, and R. Canetti, ``HMAC: Keyed-hashing for message authentication,'' IETF RFC 2104, Feb. 1997.
+
+\bibitem{bck96}
+M. Bellare, R. Canetti, and H. Krawczyk, ``Keying hash functions for message authentication,'' in \emph{Advances in Cryptology---CRYPTO '96}, LNCS, vol. 1109. Berlin, Germany: Springer, 1996, pp. 1--15.
+
+\bibitem{ns78}
+R. M. Needham and M. D. Schroeder, ``Using encryption for authentication in large networks of computers,'' \emph{Commun. ACM}, vol. 21, no. 12, pp. 993--999, Dec. 1978.
+
+\bibitem{iso9798}
+ISO/IEC 9798-4:1999, \emph{Information technology---Security techniques---Entity authentication---Part 4: Mechanisms using a cryptographic check function}, ISO/IEC, Geneva, Switzerland, 1999.
+
+\bibitem{rfc5869}
+H. Krawczyk and P. Eronen, ``HMAC-based extract-and-expand key derivation function (HKDF),'' IETF RFC 5869, May 2010.
+
+\bibitem{dy83}
+D. Dolev and A. C. Yao, ``On the security of public key protocols,'' \emph{IEEE Trans. Inf. Theory}, vol. 29, no. 2, pp. 198--208, Mar. 1983.
+
+\bibitem{tamarin}
+S. Meier, B. Schmidt, C. Cremers, and D. Basin, ``The TAMARIN prover for the symbolic analysis of security protocols,'' in \emph{Proc. 25th Int. Conf. Computer Aided Verification (CAV)}, LNCS, vol. 8044. Berlin, Germany: Springer, 2013, pp. 696--701.
+
+\bibitem{fips198}
+National Institute of Standards and Technology, ``The keyed-hash message authentication code (HMAC),'' FIPS PUB 198-1, Jul. 2008.
+
+\bibitem{edhoc}
+G. Selander, J. Preuß Mattsson, and F. Palombini, ``Ephemeral Diffie-Hellman over COSE (EDHOC),'' IETF RFC 9528, Mar. 2024.
+
+\bibitem{lowe95}
+G. Lowe, ``An attack on the Needham--Schroeder public-key authentication protocol,'' \emph{Inf. Process. Lett.}, vol. 56, no. 3, pp. 131--133, 1995.
+
+\bibitem{coap}
+Z. Shelby, K. Hartke, and C. Bormann, ``The Constrained Application Protocol (CoAP),'' IETF RFC 7252, Jun. 2014.
+
+\bibitem{oscore}
+G. Selander, J. Mattsson, F. Palombini, and L. Seitz, ``Object security for constrained RESTful environments (OSCORE),'' IETF RFC 8613, Jul. 2019.
+
+\bibitem{rfc4279}
+P. Eronen and H. Tschofenig, Eds., ``Pre-shared key ciphersuites for Transport Layer Security (TLS),'' IETF RFC 4279, Dec. 2005.
+
+\bibitem{kocher}
+P. C. Kocher, ``Timing attacks on implementations of Diffie-Hellman, RSA, DSS, and other systems,'' in \emph{Advances in Cryptology---CRYPTO '96}, LNCS, vol. 1109. Berlin, Germany: Springer, 1996, pp. 104--113.
+
+\bibitem{ieee802154}
+\emph{IEEE Standard for Low-Rate Wireless Networks}, IEEE Std 802.15.4-2020, 2020.
+
+\bibitem{br93}
+M. Bellare and P. Rogaway, ``Entity authentication and key distribution,'' in \emph{Advances in Cryptology---CRYPTO '93}, LNCS, vol. 773. Berlin, Germany: Springer, 1994, pp. 232--249.
+
+\bibitem{ck01}
+R. Canetti and H. Krawczyk, ``Analysis of key-exchange protocols and their use for building secure channels,'' in \emph{Advances in Cryptology---EUROCRYPT 2001}, LNCS, vol. 2045. Berlin, Germany: Springer, 2001, pp. 453--474.
+
+\bibitem{ban90}
+M. Burrows, M. Abadi, and R. Needham, ``A logic of authentication,'' \emph{ACM Trans. Comput. Syst.}, vol. 8, no. 1, pp. 18--36, Feb. 1990.
+
+\bibitem{ed25519}
+D. J. Bernstein, N. Duif, T. Lange, P. Schwabe, and B.-Y. Yang, ``High-speed high-security signatures,'' \emph{J. Cryptogr. Eng.}, vol. 2, no. 2, pp. 77--89, 2012.
+\end{thebibliography}
+
+\end{document}
