@@ -415,9 +415,6 @@ Table V reports server throughput as the number of registered devices grows from
 LMA-HN shows that mutual authentication with session-key establishment for constrained IoT devices can be built from a single, well-understood primitive. Fresh nonces from both parties, direction labels, identity binding and constant-time comparison are each necessary: removing any one of them made the corresponding attack succeed in every trial of our experiments, while the full protocol resisted all attacks. The protocol needs 123 bytes in three unfragmented frames and about 24$\times$ less device computation than an Ed25519-based exchange on our host, and it stays reliable on lossy multi-hop links. All code, data and the formal model are released so that these results can be reproduced and extended.
 
 
-\section*{AI Disclosure Statement}
-Parts of the code, the experiments, the figures and the drafting of this manuscript were produced with the assistance of an AI assistant (Claude, Anthropic) under the first author's direction. The authors are responsible for the content, the numbers and the conclusions.
-
 \begin{thebibliography}{29}
 \bibitem{rfc7228}
 C. Bormann, M. Ersue, and A. Keranen, ``Terminology for constrained-node networks,'' IETF RFC 7228, May 2014.

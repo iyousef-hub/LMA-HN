@@ -24,8 +24,7 @@ M.P_intro(); M.P_bg(); M.P_model(); M.P_proto(); M.P_sec(); M.P_eval(); M.P_disc
 const authors = M.AUTH.map(([name, lines, mail]) =>
   `\\IEEEauthorblockN{${M.esc(name)}}\n\\IEEEauthorblockA{${lines.flatMap((l) => l.split(/,\s*(?=College)/)).map((l) => "\\textit{" + M.esc(l.replace(/,$/, "")) + "}").join(" \\\\\n")} \\\\\n${M.esc(mail)}}`).join("\n\\and\n");
 
-const disclosure = `\\section*{AI Disclosure Statement}
-Parts of the code, the experiments, the figures and the drafting of this manuscript were produced with the assistance of an AI assistant (Claude, Anthropic) under the first author's direction. The authors are responsible for the content, the numbers and the conclusions.`;
+
 
 const bib = M.order.map((k) => `\\bibitem{${k}}\n${M.runs(M.REFS[k])}`).join("\n\n");
 
@@ -58,8 +57,6 @@ HMAC, nonces, mutual authentication, lightweight cryptography, Internet of Thing
 \\end{IEEEkeywords}
 
 ${M.body.join("\n\n")}
-
-${disclosure}
 
 \\begin{thebibliography}{${M.order.length}}
 ${bib}
