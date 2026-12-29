@@ -292,14 +292,15 @@ const P_conc = () => {
 
 // ----------------------------------------------------------------- assemble
 const AUTH = [
-  ["Yousef A. Al-Ghamdi", "Independent Researcher", "youssefbinaziz@gmail.com"],
+  ["Yousef A. Al-Ghamdi", ["Independent Researcher", "Saudi Arabia"], "youssefbinaziz@gmail.com"],
+  ["Mahdi Masoud", ["Prof. of Artificial Intelligence", "Computer Science Department", "College of Computers and Information Technology", "Taif University, Saudi Arabia"], "mmasud@tu.edu.sa"],
 ];
 const authCell = ([name, role, mail]) => new TableCell({
-  width: { size: 10800, type: WidthType.DXA }, borders: { top: B0, bottom: B0, left: B0, right: B0 },
+  width: { size: 5400, type: WidthType.DXA }, borders: { top: B0, bottom: B0, left: B0, right: B0 },
   margins: { left: 60, right: 60 },
   children: [
     new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: name, font: FONT, size: 22 })] }),
-    ...[role, "Saudi Arabia"].map((t) =>
+    ...role.map((t) =>
       new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: t, font: FONT, size: 18, italics: true })] })),
     new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: mail, font: FONT, size: 18 })] }),
   ] });
@@ -324,14 +325,14 @@ if (unused.length) console.warn("Unused refs:", unused);
 
 const PAGE = { size: { width: 12240, height: 15840 }, margin: { top: 1080, bottom: 1440, left: 900, right: 900 } };
 const doc = new Document({
-  creator: "Yousef A. Al-Ghamdi",
+  creator: "Yousef A. Al-Ghamdi; Mahdi Masoud",
   title: "Lightweight Mutual Authentication Using HMAC and Nonces",
   styles: { default: { document: { run: { font: FONT, size: 20 } } } },
   sections: [
     { properties: { page: PAGE, column: { count: 1 } }, children: [
       new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 240 },
         children: [new TextRun({ text: "Lightweight Mutual Authentication Using HMAC and Nonces", font: FONT, size: 48 })] }),
-      new Table({ width: { size: 10800, type: WidthType.DXA }, columnWidths: [10800],
+      new Table({ width: { size: 10800, type: WidthType.DXA }, columnWidths: [5400, 5400],
         borders: { top: B0, bottom: B0, left: B0, right: B0, insideHorizontal: B0, insideVertical: B0 },
         rows: [new TableRow({ children: AUTH.map(authCell) })] }),
       new Paragraph({ spacing: { after: 120 }, children: [] }),
