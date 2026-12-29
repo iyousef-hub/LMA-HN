@@ -1,0 +1,84 @@
+/*
+ * Tamarin model of LMA-HN (Lightweight Mutual Authentication using HMAC
+ * and Nonces).  Run:   tamarin-prover --prove lma_hn.spthy
+ *
+ * NOTE: this model is supplied for reproduction. It was NOT executed by the
+ * author's build environment; the paper reports no Tamarin results.
+ *
+ * HMAC is modelled as a keyed PRF (free function, no inverse); the attacker
+ * is Dolev-Yao and may compromise long-term keys via Reveal.
+ */
+theory LMA_HN
+begin
+
+builtins: hashing
+functions: hmac/2, kdf/3
+
+// Pre-shared key provisioning between device D and server S
+rule Register_PSK:
+    [ Fr(~k) ]
+  --[ Register($D, $S) ]->
+    [ !PSK($D, $S, ~k) ]
+
+rule Reveal_PSK:
+    [ !PSK(D, S, k) ]
+  --[ Reveal(D, S) ]->
+    [ Out(k) ]
+
+// M1 : D -> S : ID_D, N_D
+rule D_1:
+    [ !PSK(D, S, k), Fr(~nd) ]
+  --[ Start_D(D, S, ~nd) ]->
+    [ St_D_1(D, S, k, ~nd), Out(<D, ~nd>) ]
+
+// M2 : S -> D : ID_S, N_S, T_S
+rule S_1:
+    [ !PSK(D, S, k), In(<D, nd>), Fr(~ns) ]
+  --[ Running_S(S, D, <nd, ~ns>) ]->
+    [ St_S_1(D, S, k, nd, ~ns),
+      Out(<S, ~ns, hmac(kdf(k, 'auth', 'auth'), <'S2D', S, D, nd, ~ns>)>) ]
+
+// M3 : D -> S : ID_D, T_D     (D authenticates S, derives SK)
+rule D_2:
+  let ka = kdf(k, 'auth', 'auth')
+      sk = kdf(k, <nd, ns>, <'sk', D, S>)
+  in
+    [ St_D_1(D, S, k, nd), In(<S, ns, hmac(ka, <'S2D', S, D, nd, ns>)>) ]
+  --[ Commit_D(D, S, <nd, ns>), Running_D(D, S, <nd, ns>), SessKey_D(D, S, sk) ]->
+    [ Out(<D, hmac(ka, <'D2S', D, S, ns, nd>)>) ]
+
+// S verifies T_D (S authenticates D, derives SK)
+rule S_2:
+  let ka = kdf(k, 'auth', 'auth')
+      sk = kdf(k, <nd, ns>, <'sk', D, S>)
+  in
+    [ St_S_1(D, S, k, nd, ns), In(<D, hmac(ka, <'D2S', D, S, ns, nd>)>) ]
+  --[ Commit_S(S, D, <nd, ns>), SessKey_S(S, D, sk) ]->
+    [ ]
+
+// ---------------------------------------------------------------- lemmas
+lemma executable:
+  exists-trace
+  "Ex D S t #i #j. Commit_D(D, S, t) @ i & Commit_S(S, D, t) @ j"
+
+// D authenticates S (injective agreement on the nonce pair)
+lemma auth_D_injective:
+  "All D S t #i. Commit_D(D, S, t) @ i ==>
+      (Ex #j. Running_S(S, D, t) @ j & j < i
+         & not (Ex D2 S2 t2 #i2. Commit_D(D2, S2, t2) @ i2 & t2 = t & not (#i2 = #i)))
+    | (Ex #r. Reveal(D, S) @ r)"
+
+// S authenticates D (injective agreement on the nonce pair)
+lemma auth_S_injective:
+  "All S D t #i. Commit_S(S, D, t) @ i ==>
+      (Ex #j. Running_D(D, S, t) @ j & j < i
+         & not (Ex S2 D2 t2 #i2. Commit_S(S2, D2, t2) @ i2 & t2 = t & not (#i2 = #i)))
+    | (Ex #r. Reveal(D, S) @ r)"
+
+// Session-key secrecy (no forward secrecy is claimed: Reveal at any time
+// voids the guarantee)
+lemma sk_secrecy:
+  "All D S sk #i. SessKey_S(S, D, sk) @ i ==>
+      not (Ex #k. K(sk) @ k) | (Ex #r. Reveal(D, S) @ r)"
+
+end

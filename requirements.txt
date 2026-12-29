@@ -1,0 +1,4 @@
+cryptography>=42
+matplotlib
+numpy
+pytest

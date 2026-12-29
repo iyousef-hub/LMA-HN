@@ -1,0 +1,22 @@
+{
+  "100": {
+    "handshakes_per_s": 119615.85940906903,
+    "server_us_per_handshake": 8.360095433333333,
+    "per_device_state_bytes": 72
+  },
+  "1000": {
+    "handshakes_per_s": 112290.97316073562,
+    "server_us_per_handshake": 8.905435333333333,
+    "per_device_state_bytes": 72
+  },
+  "10000": {
+    "handshakes_per_s": 96090.84105247876,
+    "server_us_per_handshake": 10.4068191,
+    "per_device_state_bytes": 72
+  },
+  "100000": {
+    "handshakes_per_s": 73212.43100808261,
+    "server_us_per_handshake": 13.6588826,
+    "per_device_state_bytes": 72
+  }
+}

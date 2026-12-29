@@ -1,0 +1,249 @@
+{
+  "LMA-HN (full)": {
+    "replay_to_server": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "replay_to_device": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "reflection": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "device_impersonation": {
+      "trials": 5000,
+      "successes": 0,
+      "theoretical": 4.318084277547222e-74
+    },
+    "server_impersonation": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "mitm_bitflip": {
+      "trials": 5000,
+      "undetected": 0,
+      "per_field": {
+        "M1.n_d": {
+          "trials": 868,
+          "undetected": 0
+        },
+        "M1.id_d": {
+          "trials": 835,
+          "undetected": 0
+        },
+        "M2.n_s": {
+          "trials": 812,
+          "undetected": 0
+        },
+        "M2.t_s": {
+          "trials": 846,
+          "undetected": 0
+        },
+        "M2.id_s": {
+          "trials": 803,
+          "undetected": 0
+        },
+        "M3.t_d": {
+          "trials": 836,
+          "undetected": 0
+        }
+      }
+    }
+  },
+  "no server nonce": {
+    "replay_to_server": {
+      "trials": 5000,
+      "successes": 5000
+    },
+    "replay_to_device": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "reflection": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "device_impersonation": {
+      "trials": 5000,
+      "successes": 0,
+      "theoretical": 4.318084277547222e-74
+    },
+    "server_impersonation": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "mitm_bitflip": {
+      "trials": 5000,
+      "undetected": 0,
+      "per_field": {
+        "M1.n_d": {
+          "trials": 868,
+          "undetected": 0
+        },
+        "M1.id_d": {
+          "trials": 835,
+          "undetected": 0
+        },
+        "M2.n_s": {
+          "trials": 812,
+          "undetected": 0
+        },
+        "M2.t_s": {
+          "trials": 846,
+          "undetected": 0
+        },
+        "M2.id_s": {
+          "trials": 803,
+          "undetected": 0
+        },
+        "M3.t_d": {
+          "trials": 836,
+          "undetected": 0
+        }
+      }
+    }
+  },
+  "no device nonce": {
+    "replay_to_server": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "replay_to_device": {
+      "trials": 5000,
+      "successes": 5000
+    },
+    "reflection": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "device_impersonation": {
+      "trials": 5000,
+      "successes": 0,
+      "theoretical": 4.318084277547222e-74
+    },
+    "server_impersonation": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "mitm_bitflip": {
+      "trials": 5000,
+      "undetected": 0,
+      "per_field": {
+        "M1.n_d": {
+          "trials": 868,
+          "undetected": 0
+        },
+        "M1.id_d": {
+          "trials": 835,
+          "undetected": 0
+        },
+        "M2.n_s": {
+          "trials": 812,
+          "undetected": 0
+        },
+        "M2.t_s": {
+          "trials": 846,
+          "undetected": 0
+        },
+        "M2.id_s": {
+          "trials": 803,
+          "undetected": 0
+        },
+        "M3.t_d": {
+          "trials": 836,
+          "undetected": 0
+        }
+      }
+    }
+  },
+  "no direction labels": {
+    "replay_to_server": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "replay_to_device": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "reflection": {
+      "trials": 5000,
+      "successes": 5000
+    },
+    "device_impersonation": {
+      "trials": 5000,
+      "successes": 0,
+      "theoretical": 4.318084277547222e-74
+    },
+    "server_impersonation": {
+      "trials": 5000,
+      "successes": 0
+    },
+    "mitm_bitflip": {
+      "trials": 5000,
+      "undetected": 0,
+      "per_field": {
+        "M1.n_d": {
+          "trials": 868,
+          "undetected": 0
+        },
+        "M1.id_d": {
+          "trials": 835,
+          "undetected": 0
+        },
+        "M2.n_s": {
+          "trials": 812,
+          "undetected": 0
+        },
+        "M2.t_s": {
+          "trials": 846,
+          "undetected": 0
+        },
+        "M2.id_s": {
+          "trials": 803,
+          "undetected": 0
+        },
+        "M3.t_d": {
+          "trials": 836,
+          "undetected": 0
+        }
+      }
+    }
+  },
+  "session_key_uniqueness": {
+    "trials": 5000,
+    "unique_keys": 5000
+  },
+  "truncated_tag_forgery": {
+    "8-bit": {
+      "trials": 200000,
+      "successes": 769,
+      "theoretical": 781.25
+    },
+    "16-bit": {
+      "trials": 400000,
+      "successes": 3,
+      "theoretical": 6.103515625
+    },
+    "128-bit": {
+      "trials": 200000,
+      "successes": 0,
+      "theoretical": 5.8774717541114375e-34
+    }
+  },
+  "timestamp_baseline": {
+    "no_cache": {
+      "trials": 5000,
+      "successes": 2522,
+      "window_s": 2.0,
+      "cache": false
+    },
+    "with_cache": {
+      "trials": 5000,
+      "successes": 0,
+      "window_s": 2.0,
+      "cache": true
+    }
+  }
+}

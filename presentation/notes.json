@@ -1,0 +1,98 @@
+[
+ {
+  "title": "Title",
+  "who": "Yousef",
+  "time": "30 sec",
+  "notes": "Hello everyone, and thank you for being here.\n\nOur research is called Lightweight Mutual Authentication Using HMAC and Nonces. I'm Yousef Al-Ghamdi.\n\nIn short: we designed a way for small IoT devices and a server to prove who they are to each other, using only one simple cryptographic tool, HMAC, plus random numbers. And we didn't stop at the design. We attacked it and we measured it."
+ },
+ {
+  "title": "The problem",
+  "who": "Yousef",
+  "time": "1 min",
+  "notes": "Let's start with the problem. IoT devices need to prove who they are before they share any data. But they are very small and weak.\n\nLook at these three numbers. 600,000: that's how many devices the Mirai botnet took over, mostly because their authentication was weak.\n\nKilobytes: that's how much memory many of these devices have. That's too little for heavy certificate-based security.\n\nAnd 127 bytes: that's the size of one radio frame in IEEE 802.15.4. If a message is bigger, it gets split into pieces, and if one piece is lost, the whole message is lost.\n\nSo our question was simple: how far can we go with just one well-tested tool, HMAC?"
+ },
+ {
+  "title": "Contributions",
+  "who": "Yousef",
+  "time": "45 sec",
+  "notes": "We have three main contributions.\n\nOne, the protocol. We call it LMA-HN. It gives mutual authentication and a fresh session key using only HMAC-SHA256, HKDF, and 128-bit random numbers.\n\nTwo, the analysis. We studied it against a strong attacker, we gave a math bound on how likely an attack is, and we wrote a formal model in Tamarin.\n\nThree, the evaluation. We ran each attack 5,000 times, compared against five other methods, and simulated a real wireless network. Everything can be re-run with one script."
+ },
+ {
+  "title": "System and threat model",
+  "who": "Yousef",
+  "time": "1 min",
+  "notes": "Here is our setup. We have a device and a server, or gateway. Each device has an ID and a secret 256-bit key that only the server knows.\n\nWe don't need certificates, special hardware, or synced clocks.\n\nNow the attacker. We use the Dolev-Yao model, which is the strongest standard model. The attacker controls the whole network. They can listen, copy messages, send old messages again, change them, or inject new ones. The only thing they don't have is the secret key.\n\nOn the right are our six goals: both sides must authenticate each other, old messages must be rejected, any change must be detected, every session gets a fresh secret key, and it all has to be cheap."
+ },
+ {
+  "title": "The protocol",
+  "who": "Yousef",
+  "time": "1.5 min",
+  "notes": "This is the heart of our work. The protocol has just three messages.\n\nMessage 1: the device sends its ID and a fresh random number, N-D.\n\nMessage 2: the server sends back its own random number, N-S, and a tag. The tag is an HMAC over both random numbers and both IDs, with the label 'S2D'. The device checks this tag. If it's correct, the device knows the server has the key, and that the reply is new, because it includes the device's own fresh number.\n\nMessage 3: the device sends its own tag, the same way but with the label 'D2S'. Now the server checks it and knows the device is real.\n\nFinally, both sides make a session key from the two random numbers using HKDF.\n\nThe whole thing is only 123 bytes, and every message fits in one radio frame."
+ },
+ {
+  "title": "Design rationale",
+  "who": "Yousef",
+  "time": "1 min",
+  "notes": "Every part of the design is there for a reason. Each one blocks one specific attack.\n\nThe server's random number stops someone from replaying the device's old messages.\n\nThe device's random number stops someone from replaying the server's old reply.\n\nThe direction labels, S2D and D2S, stop a reflection attack, where the attacker sends the server's own tag back to it.\n\nPutting both IDs inside the HMAC stops a man-in-the-middle attack, like the famous attack by Lowe.\n\nAnd constant-time comparison stops timing attacks.\n\nWe didn't just claim this. In a moment, I'll show you what happens when we remove each part."
+ },
+ {
+  "title": "Security analysis",
+  "who": "Yousef",
+  "time": "1 min",
+  "notes": "So how strong is it? Breaking our protocol is as hard as breaking HMAC itself.\n\nThe formula shows the attacker's chance of success. It is the chance of breaking HMAC, plus the chance of guessing a tag, plus the chance that a random number repeats. With 256-bit tags and 128-bit random numbers, the last two are practically zero.\n\nWe also checked it with BAN logic. Basically, when the device sees its own fresh number signed with the shared key, it knows the server is really there right now. And the same goes the other way.\n\nWe also wrote a full Tamarin model. To be honest, we couldn't run it in our setup, so we don't claim any Tamarin results. We share it so anyone can verify it."
+ },
+ {
+  "title": "Attack experiments",
+  "who": "Yousef",
+  "time": "1.5 min",
+  "notes": "Now let's look at the results.\n\nWe built a program that acts like the attacker, and we ran every attack 5,000 times.\n\nThe top row is our full protocol. The result is 0% success for every attack: replay, reflection, impersonation, and even changing one random bit in any field.\n\nThen we removed one part at a time. Without the server's random number, replay to the server works 100% of the time. Without the device's random number, replay to the device works 100%. Without the direction labels, reflection works 100%.\n\nSo every part really matters, and each one stops exactly the attack it was designed for."
+ },
+ {
+  "title": "Validating the model",
+  "who": "Yousef",
+  "time": "1 min",
+  "notes": "We also wanted to check that our math matches reality. So we made the tag shorter on purpose.\n\nWith an 8-bit tag, we got 769 successful forgeries out of 200,000 tries. The theory says 781. That's a very close match.\n\nWith a 128-bit tag, we got zero.\n\nWe also tested a common alternative that uses timestamps instead of random numbers. Replay attacks worked 50.4% of the time. You can fix that with a memory of old messages, but then you need synced clocks and extra storage. Our protocol needs neither."
+ },
+ {
+  "title": "Computation cost",
+  "who": "Yousef",
+  "time": "1 min",
+  "notes": "Now speed. A full authentication takes only 8.7 microseconds on the device side.\n\nThe Ed25519 method takes 209 microseconds, so we are about 24 times faster. RSA-2048 takes 380 microseconds, so we are about 43 times faster.\n\nEven our version with forward secrecy takes 83 microseconds, which is still faster than the signature methods.\n\nOne honest note: we measured this in Python on a server CPU. On a real small chip, all numbers will be bigger, but the gap should get even wider, because public-key math is very heavy on small chips."
+ },
+ {
+  "title": "Communication cost",
+  "who": "Yousef",
+  "time": "45 sec",
+  "notes": "Next, message size. Our protocol uses 123 bytes in 3 frames, with no splitting at all.\n\nThe Ed25519 method uses 315 bytes in 5 frames. So we send 61% fewer bytes.\n\nAir time is 7.7 milliseconds versus 16.3. And since radio energy depends on air time, we also save battery."
+ },
+ {
+  "title": "Network simulation",
+  "who": "Yousef",
+  "time": "1 min",
+  "notes": "We also simulated a real wireless network with lost packets and retries. Each point on the graph is 20,000 runs.\n\nThe key result: with 3 hops and 20% packet loss, 91.9% of our handshakes finished successfully. Ed25519 finished only 59.2%, and RSA only 25.4%.\n\nWhy? Because our messages are never split. A split message is lost if any one piece is lost.\n\nTo be clear, we assumed the small device is 100 times slower than our computer. That's an assumption, not a measurement."
+ },
+ {
+  "title": "Server scalability",
+  "who": "Yousef",
+  "time": "30 sec",
+  "notes": "What about the server? It stores only 72 bytes per device.\n\nWith 100,000 devices, one CPU core handled more than 73,000 authentications per second.\n\nThe small slowdown comes from the CPU's memory cache, not from the protocol. Finding a device's key is a constant-time lookup."
+ },
+ {
+  "title": "Limitations",
+  "who": "Yousef",
+  "time": "1 min",
+  "notes": "We want to be honest about what our work doesn't solve.\n\nForward secrecy: the basic version doesn't have it. If the key leaks later, old recorded sessions could be read. The fix is our +FS version, or a standard like EDHOC.\n\nStolen devices: security depends on keeping the key secret. So each device needs its own key and safe storage.\n\nPrivacy: the device ID is sent in clear text.\n\nTesting scope: we used Python and simulation. The comparisons and sizes are solid, but real chip timings still need real testing."
+ },
+ {
+  "title": "Conclusion",
+  "who": "Yousef",
+  "time": "45 sec",
+  "notes": "To wrap up: one simple tool is enough for mutual authentication in IoT, as long as every detail is right.\n\n0% attack success on the full protocol, and 100% if you remove any one part.\n\n24 times less computing than Ed25519.\n\n123 bytes in 3 frames, and 91.9% success on a bad network.\n\nNext steps: run it on a real chip, measure the energy, and run the Tamarin model."
+ },
+ {
+  "title": "Thank you",
+  "who": "Yousef",
+  "time": "\u2014",
+  "notes": "Thank you very much for listening. We're happy to take your questions."
+ }
+]
