@@ -292,7 +292,7 @@ const P_conc = () => {
 
 // ----------------------------------------------------------------- assemble
 const AUTH = [
-  ["Yousef A. Al-Ghamdi", ["Independent Researcher", "Saudi Arabia"], "youssefbinaziz@gmail.com"],
+  ["Yousef A. Alghamdi", ["MSc in Artificial Intelligence", "Department of Computer Science, College of Computers and Information Technology,", "Taif University, Saudi Arabia"], "youssefbinaziz@gmail.com"],
   ["Mahdi Masoud", ["Prof. of Artificial Intelligence", "Computer Science Department", "College of Computers and Information Technology", "Taif University, Saudi Arabia"], "mmasud@tu.edu.sa"],
 ];
 const authCell = ([name, role, mail]) => new TableCell({
